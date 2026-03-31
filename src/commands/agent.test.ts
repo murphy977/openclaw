@@ -418,6 +418,41 @@ describe("agentCommand", () => {
     });
   });
 
+  it("uses stored model override for ingress main-session aliases", async () => {
+    await withTempHome(async (home) => {
+      const store = path.join(home, "sessions.json");
+      writeSessionStoreSeed(store, {
+        "agent:main:main": {
+          sessionId: "sess-main",
+          updatedAt: Date.now(),
+          providerOverride: "openai",
+          modelOverride: "gpt-5.4",
+        },
+      });
+      mockConfig(home, store, {
+        model: {
+          primary: "openai/qwen35-plus",
+        },
+        models: {
+          "openai/qwen35-plus": {},
+          "openai/gpt-5.4": {},
+        },
+      });
+      vi.mocked(loadModelCatalog).mockResolvedValueOnce([
+        { id: "qwen35-plus", name: "Qwen 3.5 Plus", provider: "openai" },
+        { id: "gpt-5.4", name: "GPT-5.4", provider: "openai" },
+      ]);
+
+      await agentCommandFromIngress(
+        { message: "hi", sessionKey: "main", senderIsOwner: false },
+        runtime,
+      );
+
+      expectLastRunProviderModel("openai", "gpt-5.4");
+      expect(getLastEmbeddedCall()?.sessionKey).toBe("agent:main:main");
+    });
+  });
+
   it("resumes when session-id is provided", async () => {
     await withTempHome(async (home) => {
       const store = path.join(home, "sessions.json");

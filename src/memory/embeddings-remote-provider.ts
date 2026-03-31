@@ -18,6 +18,7 @@ export function createRemoteEmbeddingProvider(params: {
   client: RemoteEmbeddingClient;
   errorPrefix: string;
   maxInputTokens?: number;
+  requestBody?: Record<string, unknown>;
 }): EmbeddingProvider {
   const { client } = params;
   const url = `${client.baseUrl.replace(/\/$/, "")}/embeddings`;
@@ -30,7 +31,11 @@ export function createRemoteEmbeddingProvider(params: {
       url,
       headers: client.headers,
       ssrfPolicy: client.ssrfPolicy,
-      body: { model: client.model, input },
+      body: {
+        model: client.model,
+        input,
+        ...params.requestBody,
+      },
       errorPrefix: params.errorPrefix,
     });
   };

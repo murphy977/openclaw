@@ -24,6 +24,7 @@ export const en: TranslationMap = {
   },
   tabs: {
     agents: "Agents",
+    hub: "Hub",
     overview: "Overview",
     channels: "Channels",
     instances: "Instances",
@@ -39,6 +40,7 @@ export const en: TranslationMap = {
   },
   subtitles: {
     agents: "Manage agent workspaces, tools, and identities.",
+    hub: "Launch local or cloud deployment flows and jump into the control surface.",
     overview: "Gateway status, entry points, and a fast health read.",
     channels: "Manage channels and settings.",
     instances: "Presence beacons from connected clients and nodes.",

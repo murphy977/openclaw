@@ -40,7 +40,7 @@ import {
   coerceEnv,
   readEnvInt,
   resolveSandboxWorkdir,
-  resolveWorkdir,
+  resolveWorkdirAgainstBase,
   truncateMiddle,
 } from "./bash-tools.shared.js";
 import { assertSandboxPath } from "./sandbox-paths.js";
@@ -353,12 +353,13 @@ export function createExecTool(
         const resolved = await resolveSandboxWorkdir({
           workdir: rawWorkdir,
           sandbox,
+          baseCwd: defaults?.cwd,
           warnings,
         });
         workdir = resolved.hostWorkdir;
         containerWorkdir = resolved.containerWorkdir;
       } else {
-        workdir = resolveWorkdir(rawWorkdir, warnings);
+        workdir = resolveWorkdirAgainstBase(rawWorkdir, defaults?.cwd, warnings);
       }
 
       const inheritedBaseEnv = coerceEnv(process.env);

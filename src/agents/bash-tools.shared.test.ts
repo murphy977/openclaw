@@ -74,4 +74,26 @@ describe("resolveSandboxWorkdir", () => {
       expect(warnings).toEqual([]);
     });
   });
+
+  it("resolves relative workdir against the session base cwd instead of process cwd", async () => {
+    await withTempDir(async (workspaceDir) => {
+      const nested = path.join(workspaceDir, "scripts", "runner");
+      await mkdir(nested, { recursive: true });
+      const warnings: string[] = [];
+      const resolved = await resolveSandboxWorkdir({
+        workdir: "./scripts/runner",
+        sandbox: {
+          containerName: "sandbox-4",
+          workspaceDir,
+          containerWorkdir: "/workspace",
+        },
+        baseCwd: workspaceDir,
+        warnings,
+      });
+
+      expect(resolved.hostWorkdir).toBe(nested);
+      expect(resolved.containerWorkdir).toBe("/workspace/scripts/runner");
+      expect(warnings).toEqual([]);
+    });
+  });
 });

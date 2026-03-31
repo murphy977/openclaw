@@ -54,7 +54,10 @@ import { formatForLog } from "../ws-log.js";
 import { injectTimestamp, timestampOptsFromConfig } from "./agent-timestamp.js";
 import { setGatewayDedupeEntry } from "./agent-wait-dedupe.js";
 import { normalizeRpcAttachmentsToChatAttachments } from "./attachment-normalize.js";
-import { appendInjectedAssistantMessageToTranscript } from "./chat-transcript-inject.js";
+import {
+  appendInjectedAssistantMessageToTranscript,
+  appendInjectedUserMessageToTranscript,
+} from "./chat-transcript-inject.js";
 import type { GatewayRequestContext, GatewayRequestHandlers } from "./types.js";
 
 type TranscriptAppendResult = {
@@ -268,10 +271,15 @@ function sanitizeChatHistoryContentBlock(block: unknown): { block: unknown; chan
   }
   const type = typeof entry.type === "string" ? entry.type : "";
   if (type === "image" && typeof entry.data === "string") {
-    const bytes = Buffer.byteLength(entry.data, "utf8");
+    const mimeType =
+      typeof entry.mimeType === "string" && entry.mimeType.trim() ? entry.mimeType : "image/png";
+    entry.source = {
+      type: "base64",
+      media_type: mimeType,
+      data: entry.data,
+    };
     delete entry.data;
-    entry.omitted = true;
-    entry.bytes = bytes;
+    delete entry.mimeType;
     changed = true;
   }
   return { block: changed ? entry : block, changed };
@@ -554,6 +562,51 @@ function appendAssistantTranscriptMessage(params: {
     label: params.label,
     idempotencyKey: params.idempotencyKey,
     abortMeta: params.abortMeta,
+  });
+}
+
+function appendUserTranscriptMessage(params: {
+  message: string;
+  images?: ChatImageContent[];
+  sessionId: string;
+  storePath: string | undefined;
+  sessionFile?: string;
+  agentId?: string;
+  createIfMissing?: boolean;
+  idempotencyKey?: string;
+}): TranscriptAppendResult {
+  const transcriptPath = resolveTranscriptPath({
+    sessionId: params.sessionId,
+    storePath: params.storePath,
+    sessionFile: params.sessionFile,
+    agentId: params.agentId,
+  });
+  if (!transcriptPath) {
+    return { ok: false, error: "transcript path not resolved" };
+  }
+
+  if (!fs.existsSync(transcriptPath)) {
+    if (!params.createIfMissing) {
+      return { ok: false, error: "transcript file not found" };
+    }
+    const ensured = ensureTranscriptFile({
+      transcriptPath,
+      sessionId: params.sessionId,
+    });
+    if (!ensured.ok) {
+      return { ok: false, error: ensured.error ?? "failed to create transcript file" };
+    }
+  }
+
+  if (params.idempotencyKey && transcriptHasIdempotencyKey(transcriptPath, params.idempotencyKey)) {
+    return { ok: true };
+  }
+
+  return appendInjectedUserMessageToTranscript({
+    transcriptPath,
+    message: params.message,
+    images: params.images,
+    idempotencyKey: params.idempotencyKey,
   });
 }
 
@@ -1019,6 +1072,22 @@ export const chatHandlers: GatewayRequestHandlers = {
         sessionKey,
         config: cfg,
       });
+
+      const appendedUser = appendUserTranscriptMessage({
+        message: parsedMessage,
+        images: parsedImages,
+        sessionId: entry?.sessionId ?? clientRunId,
+        storePath,
+        sessionFile: entry?.sessionFile,
+        agentId,
+        createIfMissing: true,
+        idempotencyKey: `${clientRunId}:user`,
+      });
+      if (!appendedUser.ok) {
+        context.logGateway.warn(
+          `webchat user transcript append failed: ${appendedUser.error ?? "unknown error"}`,
+        );
+      }
       const { onModelSelected, ...prefixOptions } = createReplyPrefixOptions({
         cfg,
         agentId,

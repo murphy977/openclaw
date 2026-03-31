@@ -89,18 +89,21 @@ export function buildDockerExecArgs(params: {
 export async function resolveSandboxWorkdir(params: {
   workdir: string;
   sandbox: BashSandboxConfig;
+  baseCwd?: string;
   warnings: string[];
 }) {
   const fallback = params.sandbox.workspaceDir;
+  const baseCwd = resolveRequestedWorkdirBase(params.baseCwd ?? fallback, fallback);
   const mappedHostWorkdir = mapContainerWorkdirToHost({
     workdir: params.workdir,
     sandbox: params.sandbox,
   });
-  const candidateWorkdir = mappedHostWorkdir ?? params.workdir;
+  const candidateWorkdir =
+    mappedHostWorkdir ?? resolveRequestedWorkdir(params.workdir, baseCwd, fallback);
   try {
     const resolved = await assertSandboxPath({
       filePath: candidateWorkdir,
-      cwd: process.cwd(),
+      cwd: baseCwd,
       root: params.sandbox.workspaceDir,
     });
     const stats = await fs.stat(resolved.resolved);
@@ -156,18 +159,45 @@ function normalizeContainerPath(input: string): string {
 }
 
 export function resolveWorkdir(workdir: string, warnings: string[]) {
-  const current = safeCwd();
-  const fallback = current ?? homedir();
+  return resolveWorkdirAgainstBase(workdir, undefined, warnings);
+}
+
+export function resolveWorkdirAgainstBase(
+  workdir: string,
+  baseCwd: string | undefined,
+  warnings: string[],
+) {
+  const fallback = resolveRequestedWorkdirBase(baseCwd, safeCwd() ?? homedir());
+  const candidate = resolveRequestedWorkdir(workdir, fallback, fallback);
   try {
-    const stats = statSync(workdir);
+    const stats = statSync(candidate);
     if (stats.isDirectory()) {
-      return workdir;
+      return candidate;
     }
   } catch {
     // ignore, fallback below
   }
   warnings.push(`Warning: workdir "${workdir}" is unavailable; using "${fallback}".`);
   return fallback;
+}
+
+function resolveRequestedWorkdir(workdir: string, baseCwd: string, fallback: string) {
+  const trimmed = workdir.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+  if (path.isAbsolute(trimmed)) {
+    return path.resolve(trimmed);
+  }
+  return path.resolve(baseCwd, trimmed);
+}
+
+function resolveRequestedWorkdirBase(baseCwd: string | undefined, fallback: string) {
+  const trimmed = baseCwd?.trim();
+  if (trimmed) {
+    return path.resolve(trimmed);
+  }
+  return path.resolve(fallback);
 }
 
 function safeCwd() {

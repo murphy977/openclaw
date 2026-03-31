@@ -347,8 +347,12 @@ describe("embedding provider auto selection", () => {
     const url = fetchMock.mock.calls[0]?.[0];
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
     expect(url).toBe("https://api.openai.com/v1/embeddings");
-    const payload = JSON.parse(init?.body as string) as { model?: string };
+    const payload = JSON.parse(init?.body as string) as {
+      model?: string;
+      encoding_format?: string;
+    };
     expect(payload.model).toBe("text-embedding-3-small");
+    expect(payload.encoding_format).toBe("float");
   });
 
   it("uses mistral when openai/gemini/voyage are missing", async () => {

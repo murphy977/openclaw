@@ -467,6 +467,53 @@ describe("gateway server chat", () => {
     });
   });
 
+  test("chat.send persists user image attachments into chat history", async () => {
+    await withMainSessionStore(async () => {
+      const pngB64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/woAAn8B9FD5fHAAAAAASUVORK5CYII=";
+
+      const sendRes = await rpcReq(ws, "chat.send", {
+        sessionKey: "main",
+        message: "see image from xiaolanbu",
+        idempotencyKey: "idem-history-image-1",
+        attachments: [
+          {
+            type: "image",
+            mimeType: "image/png",
+            fileName: "dot.png",
+            content: `data:image/png;base64,${pngB64}`,
+          },
+        ],
+      });
+      expect(sendRes.ok).toBe(true);
+
+      let userMessage: Record<string, unknown> | undefined;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const historyRes = await rpcReq<{ messages?: unknown[] }>(ws, "chat.history", {
+          sessionKey: "main",
+        });
+        expect(historyRes.ok).toBe(true);
+        const messages = (historyRes.payload?.messages ?? []) as Array<Record<string, unknown>>;
+        userMessage = messages.find(
+          (message) => extractFirstTextBlock(message) === "see image from xiaolanbu",
+        );
+        if (userMessage) {
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+
+      expect(userMessage).toBeDefined();
+      const content = Array.isArray(userMessage?.content) ? userMessage.content : [];
+      const imageBlock = content.find(
+        (block) => block && typeof block === "object" && (block.type as string) === "image",
+      ) as { source?: { type?: string; media_type?: string; data?: string } } | undefined;
+      expect(imageBlock?.source?.type).toBe("base64");
+      expect(imageBlock?.source?.media_type).toBe("image/png");
+      expect(imageBlock?.source?.data).toBe(pngB64);
+    });
+  });
+
   test("chat.history hides assistant NO_REPLY-only entries and keeps mixed-content assistant entries", async () => {
     const historyMessages = await loadChatHistoryWithMessages(buildNoReplyHistoryFixture(true));
     const roleAndText = historyMessages

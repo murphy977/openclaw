@@ -15,6 +15,12 @@ export type GatewayInjectedTranscriptAppendResult = {
   error?: string;
 };
 
+export type GatewayInjectedImageContent = {
+  type: "image";
+  data: string;
+  mimeType: string;
+};
+
 export function appendInjectedAssistantMessageToTranscript(params: {
   transcriptPath: string;
   message: string;
@@ -66,6 +72,58 @@ export function appendInjectedAssistantMessageToTranscript(params: {
   try {
     // IMPORTANT: Use SessionManager so the entry is attached to the current leaf via parentId.
     // Raw jsonl appends break the parent chain and can hide compaction summaries from context.
+    const sessionManager = SessionManager.open(params.transcriptPath);
+    const messageId = sessionManager.appendMessage(messageBody);
+    return { ok: true, messageId, message: messageBody };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export function appendInjectedUserMessageToTranscript(params: {
+  transcriptPath: string;
+  message: string;
+  images?: GatewayInjectedImageContent[];
+  idempotencyKey?: string;
+  now?: number;
+}): GatewayInjectedTranscriptAppendResult {
+  const now = params.now ?? Date.now();
+  const content: Array<Record<string, unknown>> = [];
+  const text = params.message.trim();
+
+  if (text) {
+    content.push({ type: "text", text });
+  }
+
+  for (const image of params.images ?? []) {
+    if (!image?.data || !image?.mimeType) {
+      continue;
+    }
+    content.push({
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: image.mimeType,
+        data: image.data,
+      },
+    });
+  }
+
+  if (content.length === 0) {
+    return { ok: false, error: "empty content" };
+  }
+
+  const messageBody: AppendMessageArg & Record<string, unknown> = {
+    role: "user",
+    content,
+    timestamp: now,
+    api: "openai-responses",
+    provider: "openclaw",
+    model: "gateway-user",
+    ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
+  };
+
+  try {
     const sessionManager = SessionManager.open(params.transcriptPath);
     const messageId = sessionManager.appendMessage(messageBody);
     return { ok: true, messageId, message: messageBody };

@@ -83,6 +83,7 @@ import { renderCron } from "./views/cron.ts";
 import { renderDebug } from "./views/debug.ts";
 import { renderExecApprovalPrompt } from "./views/exec-approval.ts";
 import { renderGatewayUrlConfirmation } from "./views/gateway-url-confirmation.ts";
+import { renderHub } from "./views/hub.ts";
 import { renderInstances } from "./views/instances.ts";
 import { renderLogs } from "./views/logs.ts";
 import { renderNodes } from "./views/nodes.ts";
@@ -342,6 +343,21 @@ export function renderApp(state: AppViewState) {
             ${isChat ? renderChatControls(state) : nothing}
           </div>
         </section>
+
+        ${
+          state.tab === "hub"
+            ? renderHub({
+                connected: state.connected,
+                gatewayUrl: state.settings.gatewayUrl,
+                presenceEntries: state.presenceEntries,
+                sessionsCount,
+                usageCostSummary: state.usageCostSummary,
+                lastError: state.lastError,
+                onConnect: () => state.connect(),
+                onNavigate: (tab) => state.setTab(tab),
+              })
+            : nothing
+        }
 
         ${
           state.tab === "overview"

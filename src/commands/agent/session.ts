@@ -10,9 +10,11 @@ import {
 } from "../../auto-reply/thinking.js";
 import type { OpenClawConfig } from "../../config/config.js";
 import {
+  canonicalizeMainSessionAlias,
   evaluateSessionFreshness,
   loadSessionStore,
   resolveAgentIdFromSessionKey,
+  resolveMainSessionKey,
   resolveChannelResetConfig,
   resolveExplicitAgentSessionKey,
   resolveSessionResetPolicy,
@@ -21,7 +23,7 @@ import {
   resolveStorePath,
   type SessionEntry,
 } from "../../config/sessions.js";
-import { normalizeMainKey } from "../../routing/session-key.js";
+import { normalizeMainKey, toAgentStoreSessionKey } from "../../routing/session-key.js";
 
 export type SessionResolution = {
   sessionId: string;
@@ -40,6 +42,39 @@ type SessionKeyResolution = {
   storePath: string;
 };
 
+function canonicalizeExplicitSessionKeyForStore(opts: {
+  cfg: OpenClawConfig;
+  sessionKey?: string;
+  agentId?: string;
+}): string | undefined {
+  const raw = opts.sessionKey?.trim();
+  if (!raw) {
+    return undefined;
+  }
+
+  const lowered = raw.toLowerCase();
+  if (lowered === "global" || lowered === "unknown") {
+    return lowered;
+  }
+
+  const defaultMainSessionKey = resolveMainSessionKey(opts.cfg);
+  const defaultAgentId = resolveAgentIdFromSessionKey(defaultMainSessionKey);
+  const targetAgentId = raw.toLowerCase().startsWith("agent:")
+    ? resolveAgentIdFromSessionKey(raw)
+    : opts.agentId?.trim() || defaultAgentId;
+  const requestKey = toAgentStoreSessionKey({
+    agentId: targetAgentId,
+    requestKey: lowered,
+    mainKey: opts.cfg.session?.mainKey,
+  });
+
+  return canonicalizeMainSessionAlias({
+    cfg: opts.cfg,
+    agentId: targetAgentId,
+    sessionKey: requestKey,
+  });
+}
+
 export function resolveSessionKeyForRequest(opts: {
   cfg: OpenClawConfig;
   to?: string;
@@ -51,7 +86,11 @@ export function resolveSessionKeyForRequest(opts: {
   const scope = sessionCfg?.scope ?? "per-sender";
   const mainKey = normalizeMainKey(sessionCfg?.mainKey);
   const explicitSessionKey =
-    opts.sessionKey?.trim() ||
+    canonicalizeExplicitSessionKeyForStore({
+      cfg: opts.cfg,
+      sessionKey: opts.sessionKey,
+      agentId: opts.agentId,
+    }) ||
     resolveExplicitAgentSessionKey({
       cfg: opts.cfg,
       agentId: opts.agentId,

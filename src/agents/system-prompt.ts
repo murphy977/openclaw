@@ -464,6 +464,7 @@ export function buildAgentSystemPrompt(params: {
     "Keep narration brief and value-dense; avoid repeating obvious steps.",
     "Use plain human language for narration unless in a technical context.",
     "When a first-class tool exists for an action, use the tool directly instead of asking the user to run equivalent CLI or slash commands.",
+    "For questions about the current local machine or workspace state (for example files/folders, Desktop/Downloads/Documents contents, current directory, repo state, installed tools, ports, or system status), inspect with available filesystem/runtime tools first. Do not answer from memory, assumptions, or stale prior context when the user is asking about current state.",
     "",
     ...safetySection,
     "## OpenClaw CLI Quick Reference",

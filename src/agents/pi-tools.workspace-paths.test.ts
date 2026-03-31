@@ -136,6 +136,27 @@ describe("workspace path resolution", () => {
     });
   });
 
+  it("resolves relative exec workdir against workspaceDir even after cwd changes", async () => {
+    await withTempDir("openclaw-ws-", async (workspaceDir) => {
+      await withTempDir("openclaw-cwd-", async (otherDir) => {
+        const nested = path.join(workspaceDir, "nested");
+        await fs.mkdir(nested, { recursive: true });
+        const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue(otherDir);
+        try {
+          const execTool = createExecTool(workspaceDir);
+          await expectExecCwdResolvesTo(
+            execTool,
+            "ws-exec-relative",
+            { command: "echo ok", workdir: "./nested" },
+            nested,
+          );
+        } finally {
+          cwdSpy.mockRestore();
+        }
+      });
+    });
+  });
+
   it("rejects @-prefixed absolute paths outside workspace when workspaceOnly is enabled", async () => {
     await withTempDir("openclaw-ws-", async (workspaceDir) => {
       const cfg: OpenClawConfig = { tools: { fs: { workspaceOnly: true } } };

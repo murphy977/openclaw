@@ -226,6 +226,9 @@ describe("buildAgentSystemPrompt", () => {
     expect(prompt).toContain(
       "When a first-class tool exists for an action, use the tool directly instead of asking the user to run equivalent CLI or slash commands.",
     );
+    expect(prompt).toContain(
+      "For questions about the local machine or workspace (for example files/folders, Desktop/Downloads/Documents contents, current directory, repo state, installed tools, or system status), inspect with available filesystem/runtime tools before saying you cannot access it.",
+    );
   });
 
   it("lists available tools when provided", () => {

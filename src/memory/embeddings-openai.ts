@@ -40,6 +40,9 @@ export async function createOpenAiEmbeddingProvider(
       client,
       errorPrefix: "openai embeddings failed",
       maxInputTokens: OPENAI_MAX_INPUT_TOKENS[client.model],
+      requestBody: {
+        encoding_format: "float",
+      },
     }),
     client,
   };
